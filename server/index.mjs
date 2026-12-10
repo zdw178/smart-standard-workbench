@@ -172,7 +172,8 @@ app.post('/api/cost/compare', async (req, res) => {
 // AI 决策智能体对话接口
 app.post('/api/agent/chat', async (req, res) => {
   try {
-    const { scenarioId, baselineId, targetId, params, history, question } = req.body || {};
+    const { scenarioId, baselineId, targetId, clauseSelections, params, history, question } =
+      req.body || {};
     if (!question || !String(question).trim()) {
       return res.status(400).json({ error: '请输入您想分析的问题' });
     }
@@ -194,8 +195,10 @@ app.post('/api/agent/chat', async (req, res) => {
 
     const result = await runDecisionAgent({
       scenario,
+      allStandards,
       baselineStd,
       targetStd,
+      clauseSelections,
       params: mergedParams,
       uploadedDocs: customList,
       history: Array.isArray(history) ? history : [],

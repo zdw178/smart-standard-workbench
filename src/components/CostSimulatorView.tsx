@@ -2,6 +2,7 @@ import React from 'react';
 import {
   Calculator,
   FileDown,
+  Handshake,
   RotateCcw,
   Sliders,
   Sparkles,
@@ -19,7 +20,13 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { CostComparison, CostParams, ScenarioData, StandardDoc } from '../types/domain';
+import type {
+  CostComparison,
+  CostParams,
+  HybridPlanResult,
+  ScenarioData,
+  StandardDoc,
+} from '../types/domain';
 import { formatMoney, formatWan } from '../lib/costClient';
 
 interface CostSimulatorViewProps {
@@ -33,6 +40,9 @@ interface CostSimulatorViewProps {
   onChangeParam: (key: keyof CostParams, value: number) => void;
   onResetParams: () => void;
   comparison: CostComparison;
+  hybridPlan: HybridPlanResult;
+  onResetHybrid: () => void;
+  onGoNegotiate: () => void;
   onOpenReport: () => void;
   onAskAgent: (question: string) => void;
 }
@@ -48,35 +58,78 @@ export const CostSimulatorView: React.FC<CostSimulatorViewProps> = ({
   onChangeParam,
   onResetParams,
   comparison,
+  hybridPlan,
+  onResetHybrid,
+  onGoNegotiate,
   onOpenReport,
   onAskAgent,
 }) => {
   const paramKeys = Object.keys(scenario.paramMeta) as Array<keyof CostParams>;
+  const hasHybrid = hybridPlan.isActive;
 
   const compareChartData = [
     {
       name: '原料配方',
       基准: comparison.baseline.perTon.rawMaterial,
+      折中方案: hybridPlan.perTon.rawMaterial,
       目标: comparison.target.perTon.rawMaterial,
     },
     {
       name: '工艺包材',
       基准: comparison.baseline.perTon.process,
+      折中方案: hybridPlan.perTon.process,
       目标: comparison.target.perTon.process,
     },
     {
       name: '检验检测',
       基准: comparison.baseline.perTon.testing,
+      折中方案: hybridPlan.perTon.testing,
       目标: comparison.target.perTon.testing,
     },
     {
       name: '合规缓冲',
       基准: comparison.baseline.perTon.risk,
+      折中方案: hybridPlan.perTon.risk,
       目标: comparison.target.perTon.risk,
     },
   ];
 
-  const deltaDriverData = comparison.drivers.map((d) => ({
+  const activeDeltaPerTon = hasHybrid
+    ? hybridPlan.deltaPerTonVsBaseline
+    : comparison.deltaPerTon;
+  const activeDeltaAnnual = hasHybrid
+    ? hybridPlan.deltaAnnualVsBaseline
+    : comparison.deltaAnnual;
+  const activePremiumPct = hasHybrid
+    ? hybridPlan.requiredPricePremiumPct
+    : comparison.requiredPricePremiumPct;
+
+  const deltaDriverData = (
+    hasHybrid
+      ? [
+          {
+            label: '原料与配方成本',
+            deltaPerTon: hybridPlan.deltaPerTonVsBaseline.rawMaterial,
+            deltaAnnual: hybridPlan.deltaAnnualVsBaseline.rawMaterial,
+          },
+          {
+            label: '检验检测成本',
+            deltaPerTon: hybridPlan.deltaPerTonVsBaseline.testing,
+            deltaAnnual: hybridPlan.deltaAnnualVsBaseline.testing,
+          },
+          {
+            label: '工艺包材与冷链损耗',
+            deltaPerTon: hybridPlan.deltaPerTonVsBaseline.process,
+            deltaAnnual: hybridPlan.deltaAnnualVsBaseline.process,
+          },
+          {
+            label: '合规风险缓冲',
+            deltaPerTon: hybridPlan.deltaPerTonVsBaseline.risk,
+            deltaAnnual: hybridPlan.deltaAnnualVsBaseline.risk,
+          },
+        ].sort((a, b) => Math.abs(b.deltaPerTon) - Math.abs(a.deltaPerTon))
+      : comparison.drivers
+  ).map((d) => ({
     name: d.label,
     deltaPerTon: d.deltaPerTon,
     deltaAnnualWan: Math.round((d.deltaAnnual / 10000) * 10) / 10,
@@ -132,6 +185,39 @@ export const CostSimulatorView: React.FC<CostSimulatorViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* 折中方案生效状态横幅 */}
+      {hasHybrid && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sand-300 bg-sand-50 px-5 py-3.5 text-xs shadow-card">
+          <div className="flex flex-wrap items-center gap-2 text-coast-900">
+            <span className="inline-flex items-center gap-1 rounded-full bg-coast-700 px-2.5 py-0.5 text-[11px] font-bold text-sand-300">
+              <Handshake className="h-3 w-3" />
+              条款级折中方案已联动
+            </span>
+            <span>
+              已调整 <strong>{hybridPlan.compromisedClauses.length}</strong> 条条款，较全盘接受目标标准
+              <strong className="mx-1 text-emerald-700">
+                立省 {formatWan(hybridPlan.savingAnnualVsTarget)}/年
+              </strong>
+              （单吨少增 {formatMoney(hybridPlan.savingPerTonVsTarget)} 元/吨，降幅 {hybridPlan.savingPctOfTargetDelta}%）
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={onGoNegotiate}
+              className="rounded-lg border border-coast-300 bg-white px-2.5 py-1 text-xs font-semibold text-coast-800 hover:bg-coast-50"
+            >
+              微调条款勾选
+            </button>
+            <button
+              onClick={onResetHybrid}
+              className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-ivory-200 hover:text-coast-900"
+            >
+              切回全盘对比
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 主体：左滑块沙盘 + 右图表与明细 */}
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
@@ -202,47 +288,55 @@ export const CostSimulatorView: React.FC<CostSimulatorViewProps> = ({
           {/* 三张财务焦点卡 */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="rounded-2xl border border-sand-300/45 bg-gradient-to-br from-coast-700 via-coast-800 to-coast-900 p-4 text-ivory-50 shadow-card">
-              <div className="text-xs font-medium text-sand-200">单吨综合成本差额</div>
+              <div className="text-xs font-medium text-sand-200">
+                {hasHybrid ? '折中方案单吨成本差额' : '单吨综合成本差额'}
+              </div>
               <div className="mt-2 flex flex-wrap items-baseline gap-1 tabular-nums">
                 <span className="whitespace-nowrap text-2xl font-bold tracking-tight text-sand-300">
-                  {formatMoney(comparison.deltaPerTon.total, true)}
+                  {formatMoney(activeDeltaPerTon.total, true)}
                 </span>
                 <span className="whitespace-nowrap text-xs text-ivory-200">元/吨</span>
               </div>
               <div className="mt-2 text-xs text-coast-100/85 tabular-nums">
-                {comparison.baseline.perTon.total.toLocaleString()} →{' '}
-                {comparison.target.perTon.total.toLocaleString()} 元/吨
+                {hasHybrid
+                  ? `全盘目标为 ${formatMoney(comparison.deltaPerTon.total, true)} 元/吨（立省 ${formatMoney(hybridPlan.savingPerTonVsTarget)}）`
+                  : `${comparison.baseline.perTon.total.toLocaleString()} → ${comparison.target.perTon.total.toLocaleString()} 元/吨`}
               </div>
             </div>
 
             <div className="rounded-2xl border border-ivory-300 bg-white p-4 shadow-card">
-              <div className="text-xs font-medium text-slate-500">年度总成本差额</div>
+              <div className="text-xs font-medium text-slate-500">
+                {hasHybrid ? '折中方案年度总差额' : '年度总成本差额'}
+              </div>
               <div
                 className={`mt-2 whitespace-nowrap text-2xl font-bold tracking-tight tabular-nums ${
-                  comparison.deltaAnnual.total > 0 ? 'text-sand-600' : 'text-emerald-700'
+                  activeDeltaAnnual.total > 0 ? 'text-sand-600' : 'text-emerald-700'
                 }`}
               >
-                {formatWan(comparison.deltaAnnual.total, true)}
+                {formatWan(activeDeltaAnnual.total, true)}
               </div>
               <div className="mt-2 text-xs text-slate-500 tabular-nums">
-                基准 {formatWan(comparison.baseline.annual.total)} → 目标{' '}
-                {formatWan(comparison.target.annual.total)}
+                {hasHybrid
+                  ? `较全盘目标 (${formatWan(comparison.deltaAnnual.total, true)}) 省 ${formatWan(hybridPlan.savingAnnualVsTarget)}`
+                  : `基准 ${formatWan(comparison.baseline.annual.total)} → 目标 ${formatWan(comparison.target.annual.total)}`}
               </div>
             </div>
 
             <div className="rounded-2xl border border-ivory-300 bg-white p-4 shadow-card">
               <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
-                <span className="whitespace-nowrap">最低保本渠道溢价</span>
+                <span className="whitespace-nowrap">
+                  {hasHybrid ? '折中后最低保本溢价' : '最低保本渠道溢价'}
+                </span>
                 <TrendingUp className="h-4 w-4 shrink-0 text-coast-700" />
               </div>
               <div className="mt-2 whitespace-nowrap text-2xl font-bold tracking-tight text-coast-800 tabular-nums">
-                {comparison.requiredPricePremiumPct >= 0 ? '+' : ''}
-                {comparison.requiredPricePremiumPct}%
+                {activePremiumPct >= 0 ? '+' : ''}
+                {activePremiumPct}%
               </div>
               <div className="mt-2 text-xs text-slate-500 tabular-nums">
                 建议出厂结算价 ≥{' '}
                 <strong className="text-coast-800">
-                  ¥{Math.round(params.productWholesalePricePerTon + Math.max(0, comparison.deltaPerTon.total)).toLocaleString()}
+                  ¥{Math.round(params.productWholesalePricePerTon + Math.max(0, activeDeltaPerTon.total)).toLocaleString()}
                 </strong>
                 /吨
               </div>
@@ -290,8 +384,14 @@ export const CostSimulatorView: React.FC<CostSimulatorViewProps> = ({
             </div>
 
             <div className="rounded-2xl border border-ivory-300 bg-white p-5 shadow-card">
-              <h3 className="text-sm font-bold text-coast-800">四维单吨成本结构对照</h3>
-              <p className="mt-0.5 text-xs text-slate-500">基准标准 vs 目标标准各成本科目绝对值</p>
+              <h3 className="text-sm font-bold text-coast-800">
+                {hasHybrid ? '四维单吨成本三档对照（基准 / 折中 / 全盘）' : '四维单吨成本结构对照'}
+              </h3>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {hasHybrid
+                  ? '一目了然查看折中谈判方案在各科目上的成本回落效果'
+                  : '基准标准 vs 目标标准各成本科目绝对值'}
+              </p>
               <div className="mt-3 h-56 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={compareChartData} margin={{ top: 4, right: 10, left: 0, bottom: 4 }}>
@@ -303,8 +403,11 @@ export const CostSimulatorView: React.FC<CostSimulatorViewProps> = ({
                       formatter={(v: number) => [`${v.toLocaleString()} 元/吨`]}
                     />
                     <Legend wrapperStyle={{ fontSize: 11 }} />
-                    <Bar dataKey="基准" fill="#9eb5cc" radius={[5, 5, 0, 0]} maxBarSize={28} />
-                    <Bar dataKey="目标" fill="#1a3e65" radius={[5, 5, 0, 0]} maxBarSize={28} />
+                    <Bar dataKey="基准" fill="#9eb5cc" radius={[5, 5, 0, 0]} maxBarSize={24} />
+                    {hasHybrid && (
+                      <Bar dataKey="折中方案" fill="#c89530" radius={[5, 5, 0, 0]} maxBarSize={24} />
+                    )}
+                    <Bar dataKey="目标" name={hasHybrid ? '全盘目标' : '目标'} fill="#1a3e65" radius={[5, 5, 0, 0]} maxBarSize={24} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>

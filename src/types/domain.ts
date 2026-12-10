@@ -45,6 +45,13 @@ export interface ClauseValue {
   excerpt: string;
 }
 
+export interface ClauseCostWeights {
+  rawMaterial: number;
+  testing: number;
+  process: number;
+  risk: number;
+}
+
 export interface ClauseItem {
   id: string;
   dimension: '理化指标' | '微生物安全' | '工艺冷链' | '检验抽样';
@@ -53,7 +60,81 @@ export interface ClauseItem {
   method: string;
   costDriver: 'raw_material' | 'testing' | 'process' | 'risk';
   impactSummary: string;
+  costWeights?: ClauseCostWeights;
+  recommendedStdId?: string;
+  negotiationTip?: string;
   values: Record<string, ClauseValue>;
+}
+
+export type ClauseSelectionMap = Record<string, string>;
+
+export interface ClauseImpactItem {
+  clauseId: string;
+  dimension: ClauseItem['dimension'];
+  item: string;
+  selectedStdId: string;
+  selectedStdCode: string;
+  selectedStdLabel: string;
+  selectedDisplay: string;
+  targetDisplay: string;
+  deltaPerTonVsBaseline: number;
+  deltaAnnualVsBaseline: number;
+  savingPerTonVsTarget: number;
+  savingAnnualVsTarget: number;
+  isCompromised: boolean;
+}
+
+export interface HybridPlanResult {
+  isActive: boolean;
+  perTon: {
+    rawMaterial: number;
+    testing: number;
+    process: number;
+    risk: number;
+    total: number;
+  };
+  annual: {
+    rawMaterial: number;
+    testing: number;
+    process: number;
+    risk: number;
+    total: number;
+  };
+  complianceRiskScore: number;
+  deltaPerTonVsBaseline: {
+    rawMaterial: number;
+    testing: number;
+    process: number;
+    risk: number;
+    total: number;
+  };
+  deltaAnnualVsBaseline: {
+    rawMaterial: number;
+    testing: number;
+    process: number;
+    risk: number;
+    total: number;
+  };
+  deltaAnnualWanVsBaseline: number;
+  savingPerTonVsTarget: number;
+  savingAnnualVsTarget: number;
+  savingAnnualWanVsTarget: number;
+  savingPctOfTargetDelta: number;
+  requiredPricePremiumPct: number;
+  clauseImpacts: ClauseImpactItem[];
+  compromisedClauses: ClauseImpactItem[];
+  keptTargetClauses: ClauseImpactItem[];
+}
+
+export interface SavedNegotiationPlan {
+  id: string;
+  scenarioId: string;
+  name: string;
+  savedAt: string;
+  baselineId: string;
+  targetId: string;
+  selections: ClauseSelectionMap;
+  savingAnnualWan: number;
 }
 
 export interface CostParams {

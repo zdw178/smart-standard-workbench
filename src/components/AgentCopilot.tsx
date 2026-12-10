@@ -13,7 +13,13 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import type { ChatMessage, ModelConfigStatus, ScenarioData, StandardDoc } from '../types/domain';
+import type {
+  ChatMessage,
+  HybridPlanResult,
+  ModelConfigStatus,
+  ScenarioData,
+  StandardDoc,
+} from '../types/domain';
 import { MarkdownView } from './MarkdownView';
 
 interface AgentCopilotProps {
@@ -22,6 +28,7 @@ interface AgentCopilotProps {
   scenario: ScenarioData;
   baselineStd: StandardDoc;
   targetStd: StandardDoc;
+  hybridPlan: HybridPlanResult;
   messages: ChatMessage[];
   loading: boolean;
   onSend: (question: string) => void;
@@ -36,6 +43,7 @@ export const AgentCopilot: React.FC<AgentCopilotProps> = ({
   scenario,
   baselineStd,
   targetStd,
+  hybridPlan,
   messages,
   loading,
   onSend,
@@ -134,7 +142,9 @@ export const AgentCopilot: React.FC<AgentCopilotProps> = ({
           </span>
         </div>
         <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] font-medium text-coast-700 ring-1 ring-sand-300">
-          自动同步沙盘
+          {hybridPlan.isActive
+            ? `折中方案 · 省${hybridPlan.savingAnnualWanVsTarget.toFixed(1)}万`
+            : '自动同步沙盘'}
         </span>
       </div>
 

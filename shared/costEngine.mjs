@@ -157,3 +157,179 @@ export function compareStandardCosts(baselineStd, targetStd, params) {
     volumeScenarios,
   };
 }
+
+/**
+ * 构建折中方案预设映射（all_target / recommended / all_baseline）
+ */
+export function buildPresetClauseSelections(scenario, presetType, baselineId, targetId) {
+  const map = {};
+  for (const clause of scenario.clauses || []) {
+    if (presetType === 'all_baseline') {
+      map[clause.id] = baselineId;
+    } else if (presetType === 'recommended') {
+      map[clause.id] = clause.recommendedStdId || targetId;
+    } else {
+      map[clause.id] = targetId;
+    }
+  }
+  return map;
+}
+
+/**
+ * 条款级折中谈判方案确定性算账引擎（严格数学守恒）：
+ * - 当所有条款均选 baselineStd 时，总成本 === baselineStd（误差为 0）
+ * - 当所有条款均选 targetStd 时，总成本 === targetStd（误差为 0，立省为 0）
+ */
+export function evaluateHybridPlan(scenario, allStandards, baselineStd, targetStd, clauseSelections, params) {
+  const annualTons = Math.max(1, Number(params.annualTons) || 20000);
+  const wholesalePrice = Math.max(1, Number(params.productWholesalePricePerTon) || 11000);
+
+  const stdMap = new Map();
+  for (const s of allStandards || scenario.standards || []) {
+    stdMap.set(s.id, s);
+  }
+  if (!stdMap.has(baselineStd.id)) stdMap.set(baselineStd.id, baselineStd);
+  if (!stdMap.has(targetStd.id)) stdMap.set(targetStd.id, targetStd);
+
+  // 缓存每份标准在当前参数下的精确整份评估
+  const evalCache = new Map();
+  const getEval = (std) => {
+    if (!evalCache.has(std.id)) {
+      evalCache.set(std.id, evaluateStandardCost(std, params));
+    }
+    return evalCache.get(std.id);
+  };
+
+  const baseEval = getEval(baselineStd);
+  const targetEval = getEval(targetStd);
+
+  const clauses = scenario.clauses || [];
+  const rawSums = { rawMaterial: 0, testing: 0, process: 0, risk: 0 };
+  for (const c of clauses) {
+    const w = c.costWeights || { rawMaterial: 0, testing: 0, process: 0, risk: 0 };
+    rawSums.rawMaterial += w.rawMaterial || 0;
+    rawSums.testing += w.testing || 0;
+    rawSums.process += w.process || 0;
+    rawSums.risk += w.risk || 0;
+  }
+
+  const accDelta = { rawMaterial: 0, testing: 0, process: 0, risk: 0 };
+  let accRiskScoreDelta = 0;
+  const clauseImpacts = [];
+  let hasAnyDiffFromTarget = false;
+  let hasAnyDiffFromBaseline = false;
+
+  for (const clause of clauses) {
+    const chosenId = (clauseSelections && clauseSelections[clause.id]) || targetStd.id;
+    const chosenStd = stdMap.get(chosenId) || targetStd;
+    const chosenEval = getEval(chosenStd);
+
+    if (chosenStd.id !== targetStd.id) hasAnyDiffFromTarget = true;
+    if (chosenStd.id !== baselineStd.id) hasAnyDiffFromBaseline = true;
+
+    const wRaw = clause.costWeights || { rawMaterial: 0, testing: 0, process: 0, risk: 0 };
+    const w = {
+      rawMaterial: rawSums.rawMaterial > 0 ? (wRaw.rawMaterial || 0) / rawSums.rawMaterial : 0,
+      testing: rawSums.testing > 0 ? (wRaw.testing || 0) / rawSums.testing : 0,
+      process: rawSums.process > 0 ? (wRaw.process || 0) / rawSums.process : 0,
+      risk: rawSums.risk > 0 ? (wRaw.risk || 0) / rawSums.risk : 0,
+    };
+
+    const dRaw = w.rawMaterial * (chosenEval.perTon.rawMaterial - baseEval.perTon.rawMaterial);
+    const dTest = w.testing * (chosenEval.perTon.testing - baseEval.perTon.testing);
+    const dProc = w.process * (chosenEval.perTon.process - baseEval.perTon.process);
+    const dRisk = w.risk * (chosenEval.perTon.risk - baseEval.perTon.risk);
+
+    accDelta.rawMaterial += dRaw;
+    accDelta.testing += dTest;
+    accDelta.process += dProc;
+    accDelta.risk += dRisk;
+    accRiskScoreDelta += w.risk * (chosenEval.complianceRiskScore - baseEval.complianceRiskScore);
+
+    const deltaPerTonVsBase = round2(dRaw + dTest + dProc + dRisk);
+    const savingVsTargetRaw =
+      w.rawMaterial * (targetEval.perTon.rawMaterial - chosenEval.perTon.rawMaterial) +
+      w.testing * (targetEval.perTon.testing - chosenEval.perTon.testing) +
+      w.process * (targetEval.perTon.process - chosenEval.perTon.process) +
+      w.risk * (targetEval.perTon.risk - chosenEval.perTon.risk);
+    const savingPerTonVsTarget = round2(savingVsTargetRaw);
+
+    clauseImpacts.push({
+      clauseId: clause.id,
+      dimension: clause.dimension,
+      item: clause.item,
+      selectedStdId: chosenStd.id,
+      selectedStdCode: chosenStd.code,
+      selectedStdLabel: chosenStd.shortLabel,
+      selectedDisplay: clause.values?.[chosenStd.id]?.display || chosenStd.shortLabel,
+      targetDisplay: clause.values?.[targetStd.id]?.display || targetStd.shortLabel,
+      deltaPerTonVsBaseline: deltaPerTonVsBase,
+      deltaAnnualVsBaseline: round2(deltaPerTonVsBase * annualTons),
+      savingPerTonVsTarget,
+      savingAnnualVsTarget: round2(savingPerTonVsTarget * annualTons),
+      isCompromised: chosenStd.id !== targetStd.id,
+    });
+  }
+
+  const perTon = {
+    rawMaterial: round2(baseEval.perTon.rawMaterial + accDelta.rawMaterial),
+    testing: round2(baseEval.perTon.testing + accDelta.testing),
+    process: round2(baseEval.perTon.process + accDelta.process),
+    risk: round2(baseEval.perTon.risk + accDelta.risk),
+    total: 0,
+  };
+  perTon.total = round2(perTon.rawMaterial + perTon.testing + perTon.process + perTon.risk);
+
+  const annual = {
+    rawMaterial: round2(perTon.rawMaterial * annualTons),
+    testing: round2(perTon.testing * annualTons),
+    process: round2(perTon.process * annualTons),
+    risk: round2(perTon.risk * annualTons),
+    total: round2(perTon.total * annualTons),
+  };
+
+  const deltaPerTonVsBaseline = {
+    rawMaterial: round2(perTon.rawMaterial - baseEval.perTon.rawMaterial),
+    testing: round2(perTon.testing - baseEval.perTon.testing),
+    process: round2(perTon.process - baseEval.perTon.process),
+    risk: round2(perTon.risk - baseEval.perTon.risk),
+    total: round2(perTon.total - baseEval.perTon.total),
+  };
+
+  const deltaAnnualVsBaseline = {
+    rawMaterial: round2(annual.rawMaterial - baseEval.annual.rawMaterial),
+    testing: round2(annual.testing - baseEval.annual.testing),
+    process: round2(annual.process - baseEval.annual.process),
+    risk: round2(annual.risk - baseEval.annual.risk),
+    total: round2(annual.total - baseEval.annual.total),
+  };
+
+  const savingPerTonVsTarget = round2(targetEval.perTon.total - perTon.total);
+  const savingAnnualVsTarget = round2(targetEval.annual.total - annual.total);
+  const targetTotalDelta = targetEval.perTon.total - baseEval.perTon.total;
+  const savingPctOfTargetDelta =
+    Math.abs(targetTotalDelta) > 0.01 ? round2((savingPerTonVsTarget / targetTotalDelta) * 100) : 0;
+
+  const complianceRiskScore = Math.max(
+    5,
+    Math.min(100, Math.round(baseEval.complianceRiskScore + accRiskScoreDelta))
+  );
+
+  return {
+    isActive: hasAnyDiffFromTarget && hasAnyDiffFromBaseline,
+    perTon,
+    annual,
+    complianceRiskScore,
+    deltaPerTonVsBaseline,
+    deltaAnnualVsBaseline,
+    deltaAnnualWanVsBaseline: round2(deltaAnnualVsBaseline.total / 10000),
+    savingPerTonVsTarget,
+    savingAnnualVsTarget,
+    savingAnnualWanVsTarget: round2(savingAnnualVsTarget / 10000),
+    savingPctOfTargetDelta,
+    requiredPricePremiumPct: round2((deltaPerTonVsBaseline.total / wholesalePrice) * 100),
+    clauseImpacts,
+    compromisedClauses: clauseImpacts.filter((c) => c.isCompromised),
+    keptTargetClauses: clauseImpacts.filter((c) => !c.isCompromised),
+  };
+}

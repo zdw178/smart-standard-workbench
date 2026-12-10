@@ -11,6 +11,7 @@ export default async function handler(req, res) {
       scenarioId,
       baselineId,
       targetId,
+      clauseSelections,
       params,
       history,
       question,
@@ -37,28 +38,31 @@ export default async function handler(req, res) {
 
     const mergedParams = { ...scenario.defaultParams, ...(params || {}) };
 
-    // 优先使用服务端环境变量（保护密钥不暴露给前端），其次使用用户在界面临时填写的配置
+    // 若用户本人在界面手动输入了临时 API Key，允许覆盖测试；未输入时默认安全走 Vercel 服务端环境变量
     const serverKey = process.env.LLM_API_KEY || '';
-    const llmConfig = serverKey
-      ? {
-          provider: process.env.LLM_PROVIDER || 'openai_compatible',
-          baseUrl: process.env.LLM_BASE_URL || 'https://api.deepseek.com/v1',
-          model: process.env.LLM_MODEL || 'deepseek-chat',
-          apiKey: serverKey,
-        }
-      : clientLlm && clientLlm.apiKey
+    const llmConfig =
+      clientLlm && clientLlm.apiKey
         ? {
             provider: 'browser_custom',
             baseUrl: clientLlm.baseUrl || 'https://api.deepseek.com/v1',
-            model: clientLlm.model || 'deepseek-chat',
+            model: clientLlm.model || 'deepseek-flash',
             apiKey: clientLlm.apiKey,
           }
-        : null;
+        : serverKey
+          ? {
+              provider: process.env.LLM_PROVIDER || 'openai_compatible',
+              baseUrl: process.env.LLM_BASE_URL || 'https://api.deepseek.com/v1',
+              model: process.env.LLM_MODEL || 'deepseek-flash',
+              apiKey: serverKey,
+            }
+          : null;
 
     const result = await runDecisionAgent({
       scenario,
+      allStandards,
       baselineStd,
       targetStd,
+      clauseSelections,
       params: mergedParams,
       uploadedDocs: customList,
       history: Array.isArray(history) ? history : [],

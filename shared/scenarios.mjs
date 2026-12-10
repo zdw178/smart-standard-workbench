@@ -132,6 +132,9 @@ export const SCENARIOS = [
         unit: 'g/100g',
         method: 'GB 5009.5 凯氏定氮法',
         costDriver: 'raw_material',
+        costWeights: { rawMaterial: 0.55, testing: 0, process: 0, risk: 0.06 },
+        recommendedStdId: 'std-pm-ent',
+        negotiationTip: '单条占原料增量 55%，谈判优先争取维持 3.2g 企标或推出双规格梯度定价',
         impactSummary: '每提升 0.1g 蛋白约增加生乳定向溢价/浓缩成本 110–125 元/吨',
         values: {
           'std-pm-gb': {
@@ -161,6 +164,9 @@ export const SCENARIOS = [
         unit: 'g/100g',
         method: 'GB 5009.6 碱水解法',
         costDriver: 'raw_material',
+        costWeights: { rawMaterial: 0.15, testing: 0, process: 0, risk: 0 },
+        recommendedStdId: 'std-pm-ent',
+        negotiationTip: '非安全红线，保持企标 3.4g 可避免额外稀奶油机会成本',
         impactSummary: '高脂肪要求需减少稀奶油分离输出，折算原料机会成本约 75 元/吨',
         values: {
           'std-pm-gb': {
@@ -190,6 +196,9 @@ export const SCENARIOS = [
         unit: 'g/100g',
         method: 'GB 5413.39',
         costDriver: 'raw_material',
+        costWeights: { rawMaterial: 0.05, testing: 0, process: 0, risk: 0 },
+        recommendedStdId: 'std-pm-ent',
+        negotiationTip: '随蛋白口径联动，若蛋白维持企标建议同步按 8.5% 执行',
         impactSummary: '同步随蛋白与生乳品质提升达成，需严控清洗顶水混料损失',
         values: {
           'std-pm-gb': {
@@ -219,6 +228,9 @@ export const SCENARIOS = [
         unit: '万个/mL',
         method: '流式细胞荧光法',
         costDriver: 'raw_material',
+        costWeights: { rawMaterial: 0.25, testing: 0, process: 0, risk: 0.1 },
+        recommendedStdId: 'std-pm-cust',
+        negotiationTip: '直接影响低温保活风味与货架期，建议保留严控或设为核心品质卖点',
         impactSummary: '体细胞 ≤20万 属于欧盟级奶源门槛，生乳采购溢价显著增加',
         values: {
           'std-pm-gb': {
@@ -248,6 +260,9 @@ export const SCENARIOS = [
         unit: 'CFU/mL',
         method: 'GB 4789.2 平板计数法',
         costDriver: 'testing',
+        costWeights: { rawMaterial: 0, testing: 0.2, process: 0, risk: 0.18 },
+        recommendedStdId: 'std-pm-cust',
+        negotiationTip: '食品安全与商超抽检核心底线，建议坚决采纳目标标准',
         impactSummary: '采样从 n=5 增至 n=10 且 c=0 零容忍，直接拉高检测费与复检隔离风险',
         values: {
           'std-pm-gb': {
@@ -277,6 +292,9 @@ export const SCENARIOS = [
         unit: 'CFU/mL',
         method: 'GB 4789.3 平板计数法',
         costDriver: 'testing',
+        costWeights: { rawMaterial: 0, testing: 0.1, process: 0, risk: 0.14 },
+        recommendedStdId: 'std-pm-cust',
+        negotiationTip: '卫生底线指标，费用占比小但风险权重高，建议保留客户严控标准',
         impactSummary: '商超标准要求 10 样全检“不得检出”，对灌装阀二次污染控制极高',
         values: {
           'std-pm-gb': {
@@ -306,6 +324,9 @@ export const SCENARIOS = [
         unit: '检出频次',
         method: 'GB 4789.4 / PCR 快检',
         costDriver: 'testing',
+        costWeights: { rawMaterial: 0, testing: 0.45, process: 0, risk: 0.16 },
+        recommendedStdId: 'std-pm-ent',
+        negotiationTip: '可争取阶梯放宽：前 30 批逐批 PCR，稳定达标后回落至每周抽检',
         impactSummary: '逐批 PCR 快检 + 月度第三方盲检是单批检验费暴涨的主因',
         values: {
           'std-pm-gb': {
@@ -335,6 +356,9 @@ export const SCENARIOS = [
         unit: '℃ / 秒 / mg/L',
         method: 'PLC连续记录 + HPLC',
         costDriver: 'process',
+        costWeights: { rawMaterial: 0, testing: 0, process: 0.15, risk: 0 },
+        recommendedStdId: 'std-pm-cust',
+        negotiationTip: '工艺升级单吨分摊可控，且能构建高端鲜奶活性营养壁垒',
         impactSummary: '72℃ 低温保活对前端原奶洁净度及双联过滤/除菌离心机能耗要求更高',
         values: {
           'std-pm-gb': {
@@ -364,6 +388,9 @@ export const SCENARIOS = [
         unit: '℃',
         method: 'IoT 全程温度追踪',
         costDriver: 'process',
+        costWeights: { rawMaterial: 0, testing: 0, process: 0.4, risk: 0.22 },
+        recommendedStdId: 'std-pm-cust',
+        negotiationTip: '直接决定到仓拒收风险，建议保留 2–4℃ IoT 监控并争取超温宽限至 45min',
         impactSummary: '2–4℃ 窄温带冷链运输及超温整车拒收条款带来显著物流能耗与风险成本',
         values: {
           'std-pm-gb': {
@@ -393,6 +420,9 @@ export const SCENARIOS = [
         unit: '洁净级别 / 材质',
         method: '粒子监测 + 透氧率检验',
         costDriver: 'process',
+        costWeights: { rawMaterial: 0, testing: 0, process: 0.45, risk: 0.08 },
+        recommendedStdId: 'std-pm-ent',
+        negotiationTip: '包材成本占比高，若门店周转 ≤7 天可争取沿用标准屋顶盒立省包材费',
         impactSummary: '高阻隔避光带盖屋顶盒 + ESL 准无菌灌装使单吨包材费用上升约 24%',
         values: {
           'std-pm-gb': {
@@ -422,6 +452,9 @@ export const SCENARIOS = [
         unit: '样/批 · 小时',
         method: '逐批抽检留样制度',
         costDriver: 'testing',
+        costWeights: { rawMaterial: 0, testing: 0.25, process: 0, risk: 0.06 },
+        recommendedStdId: 'std-pm-ent',
+        negotiationTip: '可协商常规批次按 6 样执行，仅换线/大修后首批执行 10 样全检',
         impactSummary: '抽检翻倍且新增活性蛋白测试，实验室人效及冷库暂存周转承压',
         values: {
           'std-pm-gb': {
@@ -574,6 +607,9 @@ export const SCENARIOS = [
         unit: 'g/100g',
         method: 'GB 5009.5',
         costDriver: 'raw_material',
+        costWeights: { rawMaterial: 0.6, testing: 0, process: 0, risk: 0.15 },
+        recommendedStdId: 'std-yg-ent',
+        negotiationTip: '蛋白占升级原料成本 60%，若先推常规高蛋白线可显著降低 WPC80 投入',
         impactSummary: '从 2.8g 跃升至 4.5g，原料奶消耗/WPC80 蛋白粉投入显著上升',
         values: {
           'std-yg-gb': { display: '≥ 2.3', strictness: 'baseline', citation: 'GB 19302-2025 表2', excerpt: '风味发酵乳蛋白质 ≥2.3 g/100g。' },
@@ -588,6 +624,9 @@ export const SCENARIOS = [
         unit: 'g/100g',
         method: 'GB 5009.8 高效液相色谱法',
         costDriver: 'raw_material',
+        costWeights: { rawMaterial: 0.2, testing: 0, process: 0, risk: 0.2 },
+        recommendedStdId: 'std-yg-pro',
+        negotiationTip: '涉及包装“0蔗糖”法规声称，必须保留严控以防标签职业打假',
         impactSummary: '0蔗糖声明需替换天然代糖并逐批做液相色谱蔗糖残留核验',
         values: {
           'std-yg-gb': { display: '无上限要求', strictness: 'baseline', citation: 'GB 19302-2025', excerpt: '国标对风味发酵乳添加蔗糖未设上限。' },
@@ -602,6 +641,9 @@ export const SCENARIOS = [
         unit: 'CFU/g',
         method: 'GB 4789.35',
         costDriver: 'raw_material',
+        costWeights: { rawMaterial: 0.2, testing: 0, process: 0.25, risk: 0.2 },
+        recommendedStdId: 'std-yg-pro',
+        negotiationTip: '核心功能卖点，建议保留 21 天亿级活菌保活能力',
         impactSummary: '货架期末保持 ≥1×10⁸ 需高倍益生菌菌种投加 + 更严苛冷链防后酸化',
         values: {
           'std-yg-gb': { display: '≥ 1×10⁶（出厂）', strictness: 'baseline', citation: 'GB 19302-2025 第3.4条', excerpt: '活菌型发酵乳乳酸菌数 ≥1×10⁶ CFU/g。' },
@@ -616,6 +658,9 @@ export const SCENARIOS = [
         unit: 'CFU/g',
         method: 'GB 4789.15',
         costDriver: 'testing',
+        costWeights: { rawMaterial: 0, testing: 0.35, process: 0, risk: 0.25 },
+        recommendedStdId: 'std-yg-pro',
+        negotiationTip: '防胀杯客诉关键底线，建议坚守目标严控标准',
         impactSummary: '0糖高蛋白酸奶极易胀盖，霉菌不得检出要求提升灌装消杀和检测频次',
         values: {
           'std-yg-gb': { display: '酵母 ≤100 · 霉菌 ≤30', strictness: 'baseline', citation: 'GB 19302-2025 表3', excerpt: '酵母 ≤100 CFU/g，霉菌 ≤30 CFU/g。' },
@@ -630,6 +675,9 @@ export const SCENARIOS = [
         unit: '工艺 / 损耗率',
         method: '超滤分离 + 刮壁清管',
         costDriver: 'process',
+        costWeights: { rawMaterial: 0, testing: 0, process: 0.75, risk: 0.1 },
+        recommendedStdId: 'std-yg-ent',
+        negotiationTip: '若暂不采用高粘稠滤乳清工艺，可规避约 75% 工艺与挂壁损耗增量',
         impactSummary: '高粘稠度导致管道残留损耗比普通酸奶多约 0.45%，且需新增滤乳清能耗',
         values: {
           'std-yg-gb': { display: '常规配料发酵', strictness: 'baseline', citation: 'GB 19302 通用工艺', excerpt: '无特殊浓缩工艺要求。' },
@@ -644,6 +692,9 @@ export const SCENARIOS = [
         unit: '样/批',
         method: '逐批快检 + HPLC 糖分',
         costDriver: 'testing',
+        costWeights: { rawMaterial: 0, testing: 0.65, process: 0, risk: 0.1 },
+        recommendedStdId: 'std-yg-ent',
+        negotiationTip: '配方稳定后 HPLC 测蔗糖可由逐批转为每周抽检，立省六成检验增量',
         impactSummary: '新增液相色谱测蔗糖及 21 天期末活菌复检，单批实验室开销翻倍',
         values: {
           'std-yg-gb': { display: '5 样/批（基础项目）', strictness: 'baseline', citation: 'GB 19302 检验规则', excerpt: '常规 5 样微生物与理化检验。' },
@@ -781,6 +832,9 @@ export const SCENARIOS = [
         unit: '频次 / 破坏性测试',
         method: '真空负压检漏 + 剥离力',
         costDriver: 'testing',
+        costWeights: { rawMaterial: 0, testing: 1, process: 0, risk: 0.2 },
+        recommendedStdId: 'std-pk-ent',
+        negotiationTip: '在线视觉稳定后可协商把破坏性负压抽检维持在每 2 小时 1 组',
         impactSummary: '从每 2 小时抽检升级为每 30 分钟破坏性抽检，样品消耗与质检工时翻倍',
         values: {
           'std-pk-gb': { display: '开班/换卷抽检', strictness: 'baseline', citation: 'GB 12693 第8.3条', excerpt: '保证封口严密、无渗漏，由企业确定抽检频次。' },
@@ -795,6 +849,9 @@ export const SCENARIOS = [
         unit: '材质 / 跌落标准',
         method: '边压强度 + 1.2m 跌落',
         costDriver: 'process',
+        costWeights: { rawMaterial: 1, testing: 0, process: 0.6, risk: 0.2 },
+        recommendedStdId: 'std-pk-ec',
+        negotiationTip: '高湿冷链防破损效果显著，保留加强箱可避免 3 倍货值扣罚',
         impactSummary: '五层防水加强箱 + EPE 格挡推高单吨包材成本约 31%，但显著压降运输破损',
         values: {
           'std-pk-gb': { display: '普通合规外箱', strictness: 'baseline', citation: 'GB 12693 第8.3条', excerpt: '外包装清洁坚固，适合常规运输。' },
@@ -809,6 +866,9 @@ export const SCENARIOS = [
         unit: '精度 / 关联层级',
         method: 'X-Ray + 视觉赋码关联',
         costDriver: 'process',
+        costWeights: { rawMaterial: 0, testing: 0, process: 0.4, risk: 0.15 },
+        recommendedStdId: 'std-pk-ent',
+        negotiationTip: '可先采用箱码+批次级追溯过渡，避免产线立即改造三级赋码的高投入',
         impactSummary: '三级赋码关联与 X 光全检增加耗材、设备折旧与产线停机微调成本',
         values: {
           'std-pk-gb': { display: '批次级记录追溯', strictness: 'baseline', citation: 'GB 12693 第9.1条', excerpt: '确保同批次流向可追溯。' },
@@ -823,6 +883,9 @@ export const SCENARIOS = [
         unit: '破损率红线 / 赔付条款',
         method: '前置仓到货验收入库统计',
         costDriver: 'risk',
+        costWeights: { rawMaterial: 0, testing: 0, process: 0, risk: 0.45 },
+        recommendedStdId: 'std-pk-ec',
+        negotiationTip: '加强包装配合严控破损红线可显著压降净理赔缓冲成本',
         impactSummary: '虽然包装更贵，但严控标准反而将到仓破损理赔风险明显拉低',
         values: {
           'std-pk-gb': { display: '无合同扣罚红线', strictness: 'baseline', citation: '通用交付协议', excerpt: '按行业惯例补发破损货品。' },

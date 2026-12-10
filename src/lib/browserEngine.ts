@@ -3,14 +3,37 @@ import { SCENARIOS } from '../../shared/scenarios.mjs';
 import { compareStandardCostsClient } from './costClient';
 import type {
   AgentStep,
+  ClauseSelectionMap,
   CostParams,
+  HybridPlanResult,
   ModelConfigStatus,
+  SavedNegotiationPlan,
   ScenarioData,
   StandardDoc,
 } from '../types/domain';
 
 const CUSTOM_DOCS_KEY = 'smart_std_custom_docs_v1';
 const BROWSER_LLM_KEY = 'smart_std_browser_llm_v1';
+const SAVED_PLANS_KEY = 'smart_std_negotiation_plans_v2';
+
+export function loadSavedNegotiationPlans(): SavedNegotiationPlan[] {
+  try {
+    const raw = localStorage.getItem(SAVED_PLANS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveSavedNegotiationPlans(plans: SavedNegotiationPlan[]): void {
+  try {
+    localStorage.setItem(SAVED_PLANS_KEY, JSON.stringify(plans.slice(0, 16)));
+  } catch {
+    // ignore quota
+  }
+}
 
 export interface BrowserLlmConfig {
   baseUrl: string;

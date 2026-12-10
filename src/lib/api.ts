@@ -1,5 +1,6 @@
 import type {
   AgentStep,
+  ClauseSelectionMap,
   CostParams,
   ModelConfigStatus,
   ScenarioData,
@@ -86,6 +87,7 @@ export async function askDecisionAgent(payload: {
   scenarioId: string;
   baselineId: string;
   targetId: string;
+  clauseSelections?: ClauseSelectionMap;
   params: CostParams;
   history: Array<{ role: 'user' | 'assistant'; content: string }>;
   question: string;

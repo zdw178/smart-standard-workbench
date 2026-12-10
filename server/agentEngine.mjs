@@ -1,9 +1,9 @@
-import { compareStandardCosts } from '../shared/costEngine.mjs';
+import { compareStandardCosts, evaluateHybridPlan } from '../shared/costEngine.mjs';
 
 /**
  * 构建透明可见的智能体工具调用步骤（同时为大模型提供精确事实与计算结果）
  */
-function buildToolTrace(scenario, baselineStd, targetStd, comparison, uploadedDocs, question) {
+function buildToolTrace(scenario, baselineStd, targetStd, comparison, hybridPlan, uploadedDocs) {
   const stricterClauses = scenario.clauses.filter((c) => {
     const b = c.values[baselineStd.id];
     const t = c.values[targetStd.id];
@@ -11,6 +11,12 @@ function buildToolTrace(scenario, baselineStd, targetStd, comparison, uploadedDo
   });
 
   const topDriver = comparison.drivers[0];
+  const hybridSummary = hybridPlan?.isActive
+    ? `；折中方案净增 ${hybridPlan.deltaAnnualWanVsBaseline >= 0 ? '+' : ''}${
+        hybridPlan.deltaAnnualWanVsBaseline
+      } 万元/年，较全盘立省 ${hybridPlan.savingAnnualWanVsTarget} 万元/年（-${hybridPlan.savingPctOfTargetDelta}%）`
+    : '';
+
   const steps = [
     {
       id: 'step-1',
@@ -26,19 +32,21 @@ function buildToolTrace(scenario, baselineStd, targetStd, comparison, uploadedDo
       id: 'step-2',
       tool: 'diff_clauses',
       title: '交叉比对条款与原文依据',
-      detail: `识别出 ${stricterClauses.length} 项关键差异条款（覆盖理化、微生物、工艺冷链与抽检）`,
+      detail: `识别出 ${stricterClauses.length} 项关键差异条款${
+        hybridPlan?.isActive
+          ? `（折中方案已松动 ${hybridPlan.compromisedClauses.length} 项、保留 ${hybridPlan.keptTargetClauses.length} 项目标红线）`
+          : '（覆盖理化、微生物、工艺冷链与抽检）'
+      }`,
       status: 'done',
       durationMs: 185,
     },
     {
       id: 'step-3',
       tool: 'run_cost_engine',
-      title: '调用确定性成本测算引擎',
-      detail: `单吨综合成本差 ${comparison.deltaPerTon.total >= 0 ? '+' : ''}${
+      title: hybridPlan?.isActive ? '调用条款级折中谈判算账引擎' : '调用确定性成本测算引擎',
+      detail: `全盘单吨差 ${comparison.deltaPerTon.total >= 0 ? '+' : ''}${
         comparison.deltaPerTon.total
-      } 元/吨，年化影响 ${comparison.deltaAnnualWan >= 0 ? '+' : ''}${
-        comparison.deltaAnnualWan
-      } 万元（最大驱动：${topDriver.label}）`,
+      } 元/吨（最大驱动：${topDriver.label}）${hybridSummary}`,
       status: 'done',
       durationMs: 95,
     },
@@ -51,7 +59,7 @@ function buildToolTrace(scenario, baselineStd, targetStd, comparison, uploadedDo
  * 当用户尚未配置外部 LLM API Key 或网络异常时，使用高水准“智能决策推理引擎”兜底，
  * 确保领导汇报现场零翻车，且所有数据 100% 与当前滑块实时联动！
  */
-function buildSmartFallbackReply({ scenario, baselineStd, targetStd, params, comparison, stricterClauses, uploadedDocs, question }) {
+function buildSmartFallbackReply({ scenario, baselineStd, targetStd, params, comparison, hybridPlan, stricterClauses, uploadedDocs, question }) {
   const q = (question || '').toLowerCase();
   const sign = (n) => (n >= 0 ? `+${n}` : `${n}`);
   const fmtWan = (n) => `${n >= 0 ? '+' : ''}${n.toFixed(1)} 万元`;
@@ -59,6 +67,36 @@ function buildSmartFallbackReply({ scenario, baselineStd, targetStd, params, com
   const dTon = comparison.deltaPerTon;
   const dAnnualWan = comparison.deltaAnnualWan;
   const top3 = comparison.drivers.slice(0, 3);
+
+  // 如果当前已激活条款级折中方案，且用户在询问折中/谈判话术/方案评估，优先输出精准的折中谈判报告
+  if (hybridPlan?.isActive && /折中|谈判|话术|省|底线|勾选|方案/.test(q)) {
+    const compList = hybridPlan.compromisedClauses
+      .map(
+        (c, i) =>
+          `${i + 1}. **${c.item}**：改用 \`${c.selectedDisplay}\`（${c.selectedStdCode}），较目标标准单条立省 **${(c.savingAnnualVsTarget / 10000).toFixed(1)} 万元/年**`
+      )
+      .join('\n');
+    const keptList = hybridPlan.keptTargetClauses
+      .slice(0, 4)
+      .map((c) => `- **${c.item}**：坚守 \`${c.selectedDisplay}\`（满足客户核心质量底线）`)
+      .join('\n');
+
+    return `### 当前定制折中方案 · 商务谈判策略与财务底账
+
+基于你刚刚勾选的条款组合（年产 **${params.annualTons.toLocaleString()} 吨**）：
+
+- **全盘接受目标标准**：年增成本 **${fmtWan(dAnnualWan)}**（${sign(dTon.total)} 元/吨）
+- **当前折中方案**：年增成本压降至 **${fmtWan(hybridPlan.deltaAnnualWanVsBaseline)}**（${sign(hybridPlan.deltaPerTonVsBaseline.total)} 元/吨），最低保本溢价降至 **${sign(hybridPlan.requiredPricePremiumPct)}%**
+- **较全盘接受立省**：**${hybridPlan.savingAnnualWanVsTarget.toFixed(1)} 万元/年**（降本幅度 **${hybridPlan.savingPctOfTargetDelta}%**），合规压力评分 **${hybridPlan.complianceRiskScore}/100**
+
+#### 1. 建议向客户争取松动的条款（附单条账单）
+${compList}
+
+#### 2. 向客户承诺坚守的核心质量红线
+${keptList}
+
+> **谈判开场建议**：先向客户展示我方在微生物安全与冷链追溯上的“零让步承诺”，再以单吨精确账单作为依据，提出“维持企标理化/梯度抽检可为终端让利 ${hybridPlan.savingPerTonVsTarget.toFixed(0)} 元/吨”的双赢方案。`;
+  }
 
   // 针对“如果蛋白维持企标/折中谈判/只改部分条款能省多少”类高管追问
   if (/省|折中|谈判|维持|豁免|如果只|部分采纳|调低|4\.0g/.test(q)) {
@@ -233,8 +271,10 @@ async function callOpenAICompatibleLLM({ config, systemPrompt, history, question
  */
 export async function runDecisionAgent({
   scenario,
+  allStandards,
   baselineStd,
   targetStd,
+  clauseSelections,
   params,
   uploadedDocs,
   history,
@@ -242,13 +282,24 @@ export async function runDecisionAgent({
   llmConfig,
 }) {
   const comparison = compareStandardCosts(baselineStd, targetStd, params);
+  const hybridPlan = clauseSelections
+    ? evaluateHybridPlan(
+        scenario,
+        allStandards || scenario.standards,
+        baselineStd,
+        targetStd,
+        clauseSelections,
+        params
+      )
+    : null;
+
   const { steps, stricterClauses } = buildToolTrace(
     scenario,
     baselineStd,
     targetStd,
     comparison,
-    uploadedDocs,
-    question
+    hybridPlan,
+    uploadedDocs
   );
 
   // 如果配置了真实 API Key，则调用真实大模型结合精确测算数据生成回复
@@ -264,6 +315,15 @@ export async function runDecisionAgent({
       )
       .join('\n');
 
+    const hybridContext = hybridPlan?.isActive
+      ? `\n【用户当前勾选的条款级折中谈判方案（程序精确核算，务必严格引用）】
+- 折中方案单吨总成本：${hybridPlan.perTon.total} 元/吨，较基准企标增量：${hybridPlan.deltaPerTonVsBaseline.total >= 0 ? '+' : ''}${hybridPlan.deltaPerTonVsBaseline.total} 元/吨，年化增量：${hybridPlan.deltaAnnualWanVsBaseline >= 0 ? '+' : ''}${hybridPlan.deltaAnnualWanVsBaseline} 万元/年
+- 较全盘接受目标标准立省：${hybridPlan.savingPerTonVsTarget} 元/吨（年立省 ${hybridPlan.savingAnnualWanVsTarget} 万元，降幅 ${hybridPlan.savingPctOfTargetDelta}%），折中后最低保本溢价：${hybridPlan.requiredPricePremiumPct}%，合规压力分：${hybridPlan.complianceRiskScore}/100
+- 已松动/折中条款明细：
+${hybridPlan.compromisedClauses.map((c) => `  * ${c.item}：采纳 ${c.selectedStdCode} (${c.selectedDisplay})，替代目标(${c.targetDisplay})，单条立省 ${(c.savingAnnualVsTarget / 10000).toFixed(1)} 万元/年`).join('\n')}
+- 坚守目标标准红线条款：${hybridPlan.keptTargetClauses.map((c) => `${c.item}(${c.selectedDisplay})`).join('、')}`
+      : '';
+
     const uploadedContext =
       uploadedDocs.length > 0
         ? `\n用户已上传的自定义标准文档：\n${uploadedDocs
@@ -271,22 +331,23 @@ export async function runDecisionAgent({
             .join('\n')}`
         : '';
 
-    const systemPrompt = `你是「智标决策工作台」的资深乳品与食品工厂质量标准与成本决策智能体顾问，正在辅助企业负责人和高管进行标准切换决策。
+    const systemPrompt = `你是「智标决策工作台」的资深乳品与食品工厂质量标准与成本决策智能体顾问，正在辅助企业负责人和高管进行标准切换与商务谈判决策。
 请严格遵循以下原则：
 1. 所有金额与差额必须严格以“确定性成本测算引擎”给出的精确数值为准，严禁自行编造冲突数字；
-2. 回答风格简洁有力、高管汇报友好，优先用清晰的 Markdown 小标题、加粗关键数字与条目，直接给结论、拆成本、指条款依据、提可落地建议；
+2. 回答风格简洁有力、高管汇报友好，优先用清晰的 Markdown 小标题、对比表格、加粗关键数字与条目，直接给结论、拆成本、指条款依据、提可落地商务/技术建议；
 3. 不要提及任何未在资料中出现的具体公司名称。
 
 【当前业务场景】${scenario.name}（品类：${scenario.category}，渠道：${scenario.channel}）
 【对比标准】基准标准：${baselineStd.code} ${baselineStd.name} vs 目标标准：${targetStd.code} ${targetStd.name}
 【当前沙盘参数】年产量=${params.annualTons}吨，单批规模=${params.batchSizeTons}吨，基准生乳价=${params.rawMilkPricePerTon}元/吨，单样检验费=${params.labTestUnitCost}元，基准包材=${params.packagingBasePerTon}元/吨，出厂均价=${params.productWholesalePricePerTon}元/吨
-【确定性成本测算引擎结果】
+【整份标准确定性成本测算引擎结果】
 - 基准单吨成本：${comparison.baseline.perTon.total} 元/吨（原料 ${comparison.baseline.perTon.rawMaterial}、检验 ${comparison.baseline.perTon.testing}、工艺包材损耗 ${comparison.baseline.perTon.process}、合规风险缓冲 ${comparison.baseline.perTon.risk}）
 - 目标单吨成本：${comparison.target.perTon.total} 元/吨（原料 ${comparison.target.perTon.rawMaterial}、检验 ${comparison.target.perTon.testing}、工艺包材损耗 ${comparison.target.perTon.process}、合规风险缓冲 ${comparison.target.perTon.risk}）
 - 单吨总差额：${comparison.deltaPerTon.total >= 0 ? '+' : ''}${comparison.deltaPerTon.total} 元/吨（增幅 ${comparison.marginImpactPct}%）
 - 年度总差额：${comparison.deltaAnnualWan >= 0 ? '+' : ''}${comparison.deltaAnnualWan} 万元/年
 - 所需最低保本溢价：${comparison.requiredPricePremiumPct}%
 - 成本驱动排序：${comparison.drivers.map((d) => `${d.label}(${d.deltaPerTon >= 0 ? '+' : ''}${d.deltaPerTon}元/吨)`).join(' > ')}
+${hybridContext}
 
 【核心条款差异明细】
 ${clausesContext}
@@ -314,15 +375,16 @@ ${uploadedContext}`;
         modelName: llmConfig.model,
         steps,
         comparison,
+        hybridPlan,
       };
     } catch (err) {
-      // 在线调用失败时无缝回退，同时透明告知原因，绝不中断汇报演示
       const fallbackReply = buildSmartFallbackReply({
         scenario,
         baselineStd,
         targetStd,
         params,
         comparison,
+        hybridPlan,
         stricterClauses,
         uploadedDocs,
         question,
@@ -341,11 +403,11 @@ ${uploadedContext}`;
         modelName: '本地决策兜底引擎',
         steps,
         comparison,
+        hybridPlan,
       };
     }
   }
 
-  // 未配置 API Key 时，直接走本地智能决策引擎
   steps.push({
     id: 'step-4',
     tool: 'synthesize_decision',
@@ -361,6 +423,7 @@ ${uploadedContext}`;
     targetStd,
     params,
     comparison,
+    hybridPlan,
     stricterClauses,
     uploadedDocs,
     question,
@@ -372,5 +435,6 @@ ${uploadedContext}`;
     modelName: '本地决策推理引擎（演示兜底）',
     steps,
     comparison,
+    hybridPlan,
   };
 }

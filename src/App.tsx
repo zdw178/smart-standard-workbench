@@ -11,8 +11,10 @@ import {
 import { BrandMark } from './components/BrandMark';
 import type {
   ChatMessage,
+  ClauseSelectionMap,
   CostParams,
   ModelConfigStatus,
+  SavedNegotiationPlan,
   ScenarioData,
   StandardDoc,
 } from './types/domain';
@@ -22,7 +24,12 @@ import {
   fetchModelConfig,
   fetchScenarios,
 } from './lib/api';
-import { compareStandardCostsClient } from './lib/costClient';
+import {
+  buildPresetClauseSelectionsClient,
+  compareStandardCostsClient,
+  evaluateHybridPlanClient,
+} from './lib/costClient';
+import { loadSavedNegotiationPlans, saveSavedNegotiationPlans } from './lib/browserEngine';
 import { OverviewView } from './components/OverviewView';
 import { StandardsCompareView } from './components/StandardsCompareView';
 import { CostSimulatorView } from './components/CostSimulatorView';
@@ -40,6 +47,10 @@ export function App() {
   const [baselineId, setBaselineId] = useState<string>('');
   const [targetId, setTargetId] = useState<string>('');
   const [params, setParams] = useState<CostParams | null>(null);
+  const [clauseSelections, setClauseSelections] = useState<ClauseSelectionMap>({});
+  const [savedPlans, setSavedPlans] = useState<SavedNegotiationPlan[]>(() =>
+    loadSavedNegotiationPlans()
+  );
 
   const [activeTab, setActiveTab] = useState<NavTab>('overview');
   const [copilotOpen, setCopilotOpen] = useState<boolean>(() =>
@@ -66,6 +77,14 @@ export function App() {
           setBaselineId(first.defaultBaselineId);
           setTargetId(first.defaultTargetId);
           setParams({ ...first.defaultParams });
+          setClauseSelections(
+            buildPresetClauseSelectionsClient(
+              first,
+              'all_target',
+              first.defaultBaselineId,
+              first.defaultTargetId
+            )
+          );
         }
       })
       .catch((err) => {
@@ -106,6 +125,18 @@ export function App() {
     return compareStandardCostsClient(baselineStd, targetStd, params);
   }, [baselineStd, targetStd, params]);
 
+  const hybridPlan = useMemo(() => {
+    if (!currentScenario || !baselineStd || !targetStd || !params) return null;
+    return evaluateHybridPlanClient(
+      currentScenario,
+      allStandards,
+      baselineStd,
+      targetStd,
+      clauseSelections,
+      params
+    );
+  }, [currentScenario, allStandards, baselineStd, targetStd, clauseSelections, params]);
+
   const handleSelectScenario = (id: string) => {
     const next = scenarios.find((s) => s.id === id);
     if (!next) return;
@@ -113,7 +144,64 @@ export function App() {
     setBaselineId(next.defaultBaselineId);
     setTargetId(next.defaultTargetId);
     setParams({ ...next.defaultParams });
+    setClauseSelections(
+      buildPresetClauseSelectionsClient(
+        next,
+        'all_target',
+        next.defaultBaselineId,
+        next.defaultTargetId
+      )
+    );
     setMessages([]);
+  };
+
+  const handleChangeTarget = (newTargetId: string) => {
+    setTargetId(newTargetId);
+    if (currentScenario && baselineStd) {
+      setClauseSelections(
+        buildPresetClauseSelectionsClient(currentScenario, 'all_target', baselineStd.id, newTargetId)
+      );
+    }
+  };
+
+  const handleSelectClauseStd = (clauseId: string, stdId: string) => {
+    setClauseSelections((prev) => ({ ...prev, [clauseId]: stdId }));
+  };
+
+  const handleApplyPreset = (preset: 'all_target' | 'recommended' | 'all_baseline') => {
+    if (!currentScenario || !baselineStd || !targetStd) return;
+    setClauseSelections(
+      buildPresetClauseSelectionsClient(currentScenario, preset, baselineStd.id, targetStd.id)
+    );
+  };
+
+  const handleSavePlan = (name: string) => {
+    if (!currentScenario || !baselineStd || !targetStd || !hybridPlan) return;
+    const plan: SavedNegotiationPlan = {
+      id: `plan-${Date.now()}`,
+      scenarioId: currentScenario.id,
+      name,
+      savedAt: new Date().toLocaleString('zh-CN', { hour12: false }),
+      baselineId: baselineStd.id,
+      targetId: targetStd.id,
+      selections: { ...clauseSelections },
+      savingAnnualWan: hybridPlan.savingAnnualWanVsTarget,
+    };
+    const next = [plan, ...savedPlans].slice(0, 16);
+    setSavedPlans(next);
+    saveSavedNegotiationPlans(next);
+  };
+
+  const handleLoadPlan = (plan: SavedNegotiationPlan) => {
+    setBaselineId(plan.baselineId);
+    setTargetId(plan.targetId);
+    setClauseSelections({ ...plan.selections });
+  };
+
+  const handleDeletePlan = (planId: string) => {
+    const next = savedPlans.filter((p) => p.id !== planId);
+    setSavedPlans(next);
+    saveSavedNegotiationPlans(next);
   };
 
   const handleParamChange = (key: keyof CostParams, value: number) => {
@@ -145,6 +233,7 @@ export function App() {
         scenarioId: currentScenario.id,
         baselineId: baselineStd.id,
         targetId: targetStd.id,
+        clauseSelections,
         params,
         history: messages.map((m) => ({ role: m.role, content: m.content })),
         question,
@@ -191,7 +280,7 @@ export function App() {
     );
   }
 
-  if (!currentScenario || !baselineStd || !targetStd || !params || !comparison) {
+  if (!currentScenario || !baselineStd || !targetStd || !params || !comparison || !hybridPlan) {
     return (
       <div className="flex h-full items-center justify-center bg-ivory-100">
         <div className="flex items-center gap-2.5 text-sm font-medium text-coast-700">
@@ -212,7 +301,7 @@ export function App() {
     {
       id: 'compare',
       label: '标准调用比对',
-      desc: '条款矩阵与原文',
+      desc: hybridPlan.isActive ? `折中省 ${hybridPlan.savingAnnualWanVsTarget.toFixed(0)}万` : '逐条谈判与原文',
       icon: <Scale className="h-4 w-4" />,
     },
     {
@@ -380,6 +469,7 @@ export function App() {
                 baselineStd={baselineStd}
                 targetStd={targetStd}
                 comparison={comparison}
+                hybridPlan={hybridPlan}
                 params={params}
                 onNavigate={setActiveTab}
                 onAskAgent={handleAskAgent}
@@ -394,7 +484,16 @@ export function App() {
                 baselineId={baselineStd.id}
                 targetId={targetStd.id}
                 onChangeBaseline={setBaselineId}
-                onChangeTarget={setTargetId}
+                onChangeTarget={handleChangeTarget}
+                clauseSelections={clauseSelections}
+                onSelectClauseStd={handleSelectClauseStd}
+                onApplyPreset={handleApplyPreset}
+                comparison={comparison}
+                hybridPlan={hybridPlan}
+                savedPlans={savedPlans}
+                onSavePlan={handleSavePlan}
+                onLoadPlan={handleLoadPlan}
+                onDeletePlan={handleDeletePlan}
                 onAskAgent={handleAskAgent}
               />
             )}
@@ -406,11 +505,14 @@ export function App() {
                 baselineStd={baselineStd}
                 targetStd={targetStd}
                 onChangeBaseline={setBaselineId}
-                onChangeTarget={setTargetId}
+                onChangeTarget={handleChangeTarget}
                 params={params}
                 onChangeParam={handleParamChange}
                 onResetParams={handleResetParams}
                 comparison={comparison}
+                hybridPlan={hybridPlan}
+                onResetHybrid={() => handleApplyPreset('all_target')}
+                onGoNegotiate={() => setActiveTab('compare')}
                 onOpenReport={() => setReportOpen(true)}
                 onAskAgent={handleAskAgent}
               />
@@ -423,11 +525,11 @@ export function App() {
                 onUploaded={(doc) => setCustomStandards((prev) => [doc, ...prev])}
                 onDeleted={(id) => {
                   setCustomStandards((prev) => prev.filter((d) => d.id !== id));
-                  if (targetId === id) setTargetId(currentScenario.defaultTargetId);
+                  if (targetId === id) handleChangeTarget(currentScenario.defaultTargetId);
                   if (baselineId === id) setBaselineId(currentScenario.defaultBaselineId);
                 }}
                 onUseAsTarget={(doc) => {
-                  setTargetId(doc.id);
+                  handleChangeTarget(doc.id);
                   setActiveTab('simulator');
                 }}
                 onAskAgent={handleAskAgent}
@@ -444,6 +546,7 @@ export function App() {
         scenario={currentScenario}
         baselineStd={baselineStd}
         targetStd={targetStd}
+        hybridPlan={hybridPlan}
         messages={messages}
         loading={agentLoading}
         onSend={handleAskAgent}
@@ -469,6 +572,7 @@ export function App() {
         targetStd={targetStd}
         params={params}
         comparison={comparison}
+        hybridPlan={hybridPlan}
       />
     </div>
   );

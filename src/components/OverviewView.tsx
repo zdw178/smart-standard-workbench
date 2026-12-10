@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Compass,
   FileCheck2,
+  Handshake,
   Layers,
   Scale,
   TrendingUp,
@@ -20,7 +21,13 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { CostComparison, CostParams, ScenarioData, StandardDoc } from '../types/domain';
+import type {
+  CostComparison,
+  CostParams,
+  HybridPlanResult,
+  ScenarioData,
+  StandardDoc,
+} from '../types/domain';
 import { formatMoney, formatWan } from '../lib/costClient';
 import { EditorialWaveAccent } from './BrandMark';
 
@@ -31,6 +38,7 @@ interface OverviewViewProps {
   baselineStd: StandardDoc;
   targetStd: StandardDoc;
   comparison: CostComparison;
+  hybridPlan: HybridPlanResult;
   params: CostParams;
   onNavigate: (tab: 'overview' | 'compare' | 'simulator' | 'library') => void;
   onAskAgent: (question: string) => void;
@@ -52,11 +60,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   baselineStd,
   targetStd,
   comparison,
+  hybridPlan,
   params,
   onNavigate,
   onAskAgent,
   onOpenReport,
 }) => {
+  const hasHybrid = hybridPlan.isActive;
   const diffClausesCount = scenario.clauses.filter((c) => {
     const b = c.values[baselineStd.id];
     const t = c.values[targetStd.id];
@@ -67,21 +77,25 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     {
       name: '原料配方',
       基准标准: comparison.baseline.perTon.rawMaterial,
+      折中方案: hybridPlan.perTon.rawMaterial,
       目标标准: comparison.target.perTon.rawMaterial,
     },
     {
       name: '工艺包材',
       基准标准: comparison.baseline.perTon.process,
+      折中方案: hybridPlan.perTon.process,
       目标标准: comparison.target.perTon.process,
     },
     {
       name: '检验检测',
       基准标准: comparison.baseline.perTon.testing,
+      折中方案: hybridPlan.perTon.testing,
       目标标准: comparison.target.perTon.testing,
     },
     {
       name: '合规缓冲',
       基准标准: comparison.baseline.perTon.risk,
+      折中方案: hybridPlan.perTon.risk,
       目标标准: comparison.target.perTon.risk,
     },
   ];
@@ -107,6 +121,15 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <p className="max-w-3xl text-sm leading-relaxed text-slate-600">{scenario.summary}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              onClick={() => onNavigate('compare')}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-sand-300 bg-sand-50 px-3.5 py-2 text-xs font-semibold text-coast-800 shadow-sm transition hover:bg-sand-100"
+            >
+              <Handshake className="h-4 w-4 text-sand-600" />
+              {hasHybrid
+                ? `折中方案已省 ${formatWan(hybridPlan.savingAnnualVsTarget)}`
+                : '逐条折中谈判'}
+            </button>
             <button
               onClick={onOpenReport}
               className="inline-flex items-center gap-1.5 rounded-xl border border-ivory-300 bg-ivory-50 px-3.5 py-2 text-xs font-semibold text-coast-800 shadow-sm transition hover:border-coast-400 hover:bg-white"
@@ -279,8 +302,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   formatter={(v: number) => [`${v.toLocaleString()} 元/吨`]}
                 />
                 <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />
-                <Bar dataKey="基准标准" name={`基准：${baselineStd.shortLabel}`} fill="#9eb5cc" radius={[6, 6, 0, 0]} maxBarSize={38} />
-                <Bar dataKey="目标标准" name={`目标：${targetStd.shortLabel}`} fill="#1a3e65" radius={[6, 6, 0, 0]} maxBarSize={38} />
+                <Bar dataKey="基准标准" name={`基准：${baselineStd.shortLabel}`} fill="#9eb5cc" radius={[6, 6, 0, 0]} maxBarSize={32} />
+                {hasHybrid && (
+                  <Bar dataKey="折中方案" name="当前折中谈判方案" fill="#c89530" radius={[6, 6, 0, 0]} maxBarSize={32} />
+                )}
+                <Bar dataKey="目标标准" name={`目标：${targetStd.shortLabel}`} fill="#1a3e65" radius={[6, 6, 0, 0]} maxBarSize={32} />
               </BarChart>
             </ResponsiveContainer>
           </div>
