@@ -334,12 +334,13 @@ export async function runAgentInBrowser(payload: {
             { role: 'user', content: question },
           ],
           temperature: 0.25,
-          max_tokens: 1300,
+          max_tokens: 4096,
         }),
       });
       if (resp.ok) {
         const data = await resp.json();
-        const content = data?.choices?.[0]?.message?.content?.trim();
+        const msg = data?.choices?.[0]?.message || {};
+        const content = String(msg.content || '').trim() || String(msg.reasoning_content || '').trim();
         if (content) {
           steps.push({
             id: 'step-4',

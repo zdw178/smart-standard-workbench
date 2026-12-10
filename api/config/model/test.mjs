@@ -31,7 +31,7 @@ export default async function handler(req, res) {
       body: JSON.stringify({
         model: testModel,
         messages: [{ role: 'user', content: '请只回复：连接正常' }],
-        max_tokens: 16,
+        max_tokens: 256,
       }),
     });
     const elapsedMs = Date.now() - startedAt;
@@ -44,7 +44,8 @@ export default async function handler(req, res) {
       });
     }
     const data = await resp.json();
-    const reply = data?.choices?.[0]?.message?.content?.trim() || '连接成功';
+    const msg = data?.choices?.[0]?.message || {};
+    const reply = String(msg.content || '').trim() || '连接成功';
     return res.status(200).json({ ok: true, elapsedMs, reply, model: testModel });
   } catch (err) {
     return res.status(500).json({ ok: false, error: `请求异常：${err.message}` });

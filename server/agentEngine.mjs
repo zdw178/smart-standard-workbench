@@ -190,7 +190,7 @@ async function callOpenAICompatibleLLM({ config, systemPrompt, history, question
   ];
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 35000);
+  const timeout = setTimeout(() => controller.abort(), 52000);
 
   try {
     const resp = await fetch(endpoint, {
@@ -203,7 +203,7 @@ async function callOpenAICompatibleLLM({ config, systemPrompt, history, question
         model: config.model,
         messages,
         temperature: 0.25,
-        max_tokens: 1400,
+        max_tokens: 4096,
       }),
       signal: controller.signal,
     });
@@ -214,7 +214,11 @@ async function callOpenAICompatibleLLM({ config, systemPrompt, history, question
     }
 
     const data = await resp.json();
-    const content = data?.choices?.[0]?.message?.content?.trim();
+    const msg = data?.choices?.[0]?.message || {};
+    const rawContent = Array.isArray(msg.content)
+      ? msg.content.map((p) => (typeof p === 'string' ? p : p?.text || '')).join('')
+      : msg.content || '';
+    const content = String(rawContent).trim() || String(msg.reasoning_content || '').trim();
     if (!content) {
       throw new Error('模型返回内容为空');
     }
